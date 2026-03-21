@@ -4,7 +4,9 @@
  * @date 2026-03-21
  * @description API 客户端封装，调用后端 /api/v1 接口
  */
-const API_BASE = 'http://localhost:3002/api/v1';
+// 生产环境使用相对路径，通过 nginx 代理到后端
+// 开发环境 Vite proxy 会将 /api 转发到 localhost:3002
+const API_BASE = '/api/v1';
 
 async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {

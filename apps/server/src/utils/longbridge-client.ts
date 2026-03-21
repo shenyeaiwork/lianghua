@@ -1,9 +1,6 @@
 /**
- * @file longbridge-client.ts
- * @author Claude Code
- * @date 2026-03-21
- * @description LongBridge REST API 客户端封装（v4 API）
- */
+ * LongBridge SDK 封装
+ * 注意：v4 API 有变化，使用 REST API 封装
  */
 
 import https from 'https';
