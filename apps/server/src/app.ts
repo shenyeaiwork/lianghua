@@ -11,6 +11,7 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import tradingRouter from './modules/trading.js';
+import equityCurveRouter from './modules/equityCurve.js';
 
 export function createApp(): Express {
   const app = express();
@@ -42,6 +43,7 @@ export function createApp(): Express {
 
   // API routes
   app.use('/api/v1', tradingRouter);
+  app.use('/api/v1', equityCurveRouter);
 
   // Error handling
   app.use(notFoundHandler);

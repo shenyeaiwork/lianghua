@@ -1,10 +1,6 @@
-/**
- * @file Dashboard.tsx
- * @author Claude Code
- * @date 2026-03-21
- * @description 总览页面：资产概览、持仓明细、Agent状态、收益曲线
- */
+import { useEffect, useState } from 'react';
 import { getAccount, getPositions, Account, Position } from '../../api';
+import { EquityCurveChart } from '../../components/EquityCurveChart';
 
 export function Dashboard() {
   const [account, setAccount] = useState<Account | null>(null);
@@ -28,7 +24,6 @@ export function Dashboard() {
       }
     }
     loadData();
-    // 定时刷新
     const interval = setInterval(loadData, 30000);
     return () => clearInterval(interval);
   }, []);
@@ -81,6 +76,12 @@ export function Dashboard() {
             ${(account?.available || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </div>
         </div>
+      </div>
+
+      {/* 收益曲线 */}
+      <div className="bg-white p-6 rounded-lg shadow-sm border">
+        <h3 className="text-lg font-semibold mb-4">📈 收益曲线</h3>
+        <EquityCurveChart />
       </div>
 
       {/* Holdings Summary */}
@@ -147,14 +148,6 @@ export function Dashboard() {
               空闲
             </span>
           </div>
-        </div>
-      </div>
-
-      {/* Equity Curve Placeholder */}
-      <div className="bg-white p-6 rounded-lg shadow-sm border">
-        <h3 className="text-lg font-semibold mb-4">📈 收益曲线</h3>
-        <div className="h-64 flex items-center justify-center text-gray-400">
-          等待回测数据...
         </div>
       </div>
     </div>

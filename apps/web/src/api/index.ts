@@ -114,3 +114,37 @@ export async function getOrders(): Promise<any[]> {
   const res = await fetchJSON<ApiResponse<any[]>>(`${API_BASE}/orders`);
   return res.data;
 }
+
+// 收益曲线 API
+export interface EquitySnapshot {
+  date: string;
+  totalAsset: number;
+  marketValue: number;
+  balance: number;
+  dayReturn: number;
+  dayReturnPct: number;
+  totalReturn: number;
+  totalReturnPct: number;
+}
+
+export interface EquityCurveSummary {
+  totalReturn: number;
+  totalReturnPct: number;
+  maxDrawdown: number;
+  sharpeRatio: number;
+}
+
+export interface EquityCurveData {
+  snapshots: EquitySnapshot[];
+  summary: EquityCurveSummary;
+}
+
+export async function getEquityCurve(days: number = 30): Promise<EquityCurveData> {
+  const res = await fetchJSON<ApiResponse<EquityCurveData>>(`${API_BASE}/equity-curve?days=${days}`);
+  return res.data;
+}
+
+export async function getEquityCurveLatest(): Promise<EquitySnapshot | null> {
+  const res = await fetchJSON<ApiResponse<EquitySnapshot | null>>(`${API_BASE}/equity-curve/latest`);
+  return res.data;
+}
