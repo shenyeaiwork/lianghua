@@ -1,0 +1,24 @@
+{
+  "name": "lianghua",
+  "version": "1.0.0",
+  "private": true,
+  "description": "梁花量化交易系统",
+  "scripts": {
+    "dev": "pnpm --parallel -r run dev",
+    "dev:server": "pnpm --filter @lianghua/server run dev",
+    "dev:web": "pnpm --filter @lianghua/web run dev",
+    "build": "pnpm -r run build",
+    "build:server": "pnpm --filter @lianghua/server run build",
+    "build:web": "pnpm --filter @lianghua/web run build",
+    "db:migrate": "pnpm --filter @lianghua/server run db:migrate",
+    "db:push": "pnpm --filter @lianghua/server run db:push",
+    "db:studio": "pnpm --filter @lianghua/server run db:studio"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

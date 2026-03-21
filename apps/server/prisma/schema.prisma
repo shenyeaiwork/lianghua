@@ -1,0 +1,250 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ 账户模块 ============
+
+model Account {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  broker      String   // 券商: longbridge
+  accountType String   @map("account_type") // real / sim
+  accountNo   String?  @map("account_no") // 券商账户号
+  status      String   @default("active") // active / suspended / closed
+  balance     Decimal  @default(0) // 账户余额
+  available   Decimal  @default(0) // 可用资金
+  marketValue Decimal  @default(0) @map("market_value") // 持仓市值
+  totalAsset  Decimal  @default(0) @map("total_asset") // 总资产
+  currency    String   @default("CNY")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  positions   Position[]
+  orders      Order[]
+  flows       AccountFlow[]
+
+  @@map("accounts")
+}
+
+model AccountFlow {
+  id         String   @id @default(cuid())
+  accountId  String   @map("account_id")
+  type       String   // deposit / withdraw / buy / sell / dividend / fee
+  amount     Decimal
+  balance    Decimal  // 变动后余额
+  symbol     String?  // 股票代码 (交易相关)
+  quantity   Int?     // 数量 (交易相关)
+  orderId    String?  @map("order_id")
+  remark     String?
+  occurredAt DateTime @default(now()) @map("occurred_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  account    Account  @relation(fields: [accountId], references: [id])
+
+  @@map("account_flows")
+}
+
+// ============ 持仓模块 ============
+
+model Position {
+  id           String   @id @default(cuid())
+  accountId    String   @map("account_id")
+  symbol       String   // 股票代码
+  name         String?  // 股票名称
+  quantity     Int      // 持仓数量
+  avgCost      Decimal  @map("avg_cost") // 平均成本
+  currentPrice Decimal  @map("current_price") // 当前价格
+  marketValue  Decimal  @map("market_value") // 市值
+  floatPnl     Decimal  @map("float_pnl") // 浮动盈亏
+  realizedPnl  Decimal  @default(0) @map("realized_pnl") // 已实现盈亏
+  positionPnl  Decimal  @map("position_pnl") // 持仓盈亏
+  ratio        Decimal  // 仓位占比
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  account      Account  @relation(fields: [accountId], references: [id])
+  orders       Order[]
+
+  @@unique([accountId, symbol])
+  @@map("positions")
+}
+
+// ============ 订单/交易模块 ============
+
+model Order {
+  id           String    @id @default(cuid())
+  accountId    String    @map("account_id")
+  symbol       String
+  name         String?
+  direction    String    // buy / sell
+  type         String    // market / limit
+  price        Decimal?
+  quantity     Int
+  filledQty    Int       @default(0) @map("filled_qty")
+  avgPrice     Decimal?  @map("avg_price")
+  status       String    // pending / filled / partial / cancelled / failed
+  orderId      String?   @map("order_id") // 券商订单号
+  orderType    String    @map("order_type") // 策略单/手动单
+  strategyId   String?   @map("strategy_id")
+  signalId     String?   @map("signal_id")
+  remark       String?
+  submittedAt  DateTime? @map("submitted_at")
+  filledAt     DateTime? @map("filled_at")
+  cancelledAt  DateTime? @map("cancelled_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  account      Account   @relation(fields: [accountId], references: [id])
+  position     Position? @relation(fields: [accountId, symbol], references: [accountId, symbol])
+
+  @@map("orders")
+}
+
+// ============ 策略模块 ============
+
+model Strategy {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  type        String    // trend / mean_reversion / breakout / ai
+  status      String    @default("inactive") // active / inactive / testing
+  params      Json      // 策略参数 JSON
+  signals     Signal[]
+  backtests   Backtest[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("strategies")
+}
+
+model Signal {
+  id          String     @id @default(cuid())
+  strategyId  String     @map("strategy_id")
+  symbol      String
+  direction   String     // buy / sell
+  strength    Decimal    // 信号强度 0-1
+  price       Decimal?   // 触发价格
+  status      String     @default("pending") // pending / executed / cancelled / expired
+  orderId     String?    @map("order_id") // 券商订单号
+  executedAt  DateTime?  @map("executed_at")
+  expiresAt   DateTime?  @map("expires_at")
+  reason      String?    // 信号生成原因
+  metadata    Json?      // 额外信息
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  strategy    Strategy   @relation(fields: [strategyId], references: [id])
+
+  @@map("signals")
+}
+
+model Backtest {
+  id            String    @id @default(cuid())
+  strategyId    String    @map("strategy_id")
+  name          String?
+  startDate     DateTime  @map("start_date")
+  endDate       DateTime  @map("end_date")
+  initialCapital Decimal  @map("initial_capital")
+  finalCapital  Decimal   @map("final_capital")
+  totalReturn   Decimal   @map("total_return") // 总收益率
+  annualReturn  Decimal   @map("annual_return") // 年化收益率
+  sharpeRatio   Decimal?  @map("sharpe_ratio")
+  maxDrawdown   Decimal?  @map("max_drawdown")
+  winRate       Decimal?  @map("win_rate")
+  tradeCount    Int       @map("trade_count")
+  details       Json?     // 详细数据
+  status        String    @default("running") // running / completed / failed
+  startedAt     DateTime  @default(now()) @map("started_at")
+  completedAt   DateTime? @map("completed_at")
+
+  strategy      Strategy  @relation(fields: [strategyId], references: [id])
+
+  @@map("backtests")
+}
+
+// ============ Agent 模块 ============
+
+model Agent {
+  id           String     @id @default(cuid())
+  name         String
+  role         String     // trader / optimizer
+  description  String?
+  status       String     @default("idle") // idle / running / paused / stopped / error
+  config       Json       // Agent 配置
+  lastActiveAt DateTime?  @map("last_active_at")
+  startedAt    DateTime?  @map("started_at")
+  stoppedAt    DateTime?  @map("stopped_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  logs         AgentLog[]
+  tasks        AgentTask[]
+
+  @@map("agents")
+}
+
+model AgentLog {
+  id        String   @id @default(cuid())
+  agentId   String   @map("agent_id")
+  level     String   // debug / info / warn / error
+  category  String   // system / trading / analysis / optimization
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, createdAt])
+  @@map("agent_logs")
+}
+
+model AgentTask {
+  id          String     @id @default(cuid())
+  agentId     String     @map("agent_id")
+  type        String     // analyze / trade / optimize / review
+  status      String     @default("pending") // pending / running / completed / failed
+  progress    Int        @default(0) // 0-100
+  result      Json?
+  error       String?
+  startedAt   DateTime?  @map("started_at")
+  completedAt DateTime?  @map("completed_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  agent       Agent      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, status])
+  @@map("agent_tasks")
+}
+
+// ============ 系统配置 ============
+
+model Config {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  remark    String?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("configs")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  details    Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([action, resource])
+  @@map("audit_logs")
+}

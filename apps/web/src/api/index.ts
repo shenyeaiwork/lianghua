@@ -1,0 +1,114 @@
+/**
+ * @file index.ts
+ * @author Claude Code
+ * @date 2026-03-21
+ * @description API 客户端封装，调用后端 /api/v1 接口
+ */
+const API_BASE = 'http://localhost:3002/api/v1';
+
+async function fetchJSON<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options?.headers,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`API Error: ${response.status}`);
+  }
+  return response.json();
+}
+
+export interface Account {
+  accountNo: string;
+  balance: number;
+  available: number;
+  currency: string;
+  marketValue: number;
+}
+
+export interface Position {
+  symbol: string;
+  name: string;
+  quantity: number;
+  avgCost: number;
+  currentPrice: number;
+  marketValue: number;
+  floatPnl: number;
+}
+
+export interface Quote {
+  symbol: string;
+  name: string;
+  price: number;
+  change: number;
+  changePercent: number;
+  open: number;
+  high: number;
+  low: number;
+  volume: number;
+  amount: number;
+  timestamp: number;
+}
+
+export interface OrderRequest {
+  symbol: string;
+  direction: 'buy' | 'sell';
+  type: 'market' | 'limit';
+  price?: number;
+  quantity: number;
+}
+
+export interface OrderResult {
+  orderId: string;
+  status: string;
+  message?: string;
+}
+
+interface ApiResponse<T> {
+  code: number;
+  data: T;
+  message?: string;
+}
+
+// 账户 API
+export async function getAccount(): Promise<Account> {
+  const res = await fetchJSON<ApiResponse<Account>>(`${API_BASE}/account`);
+  return res.data;
+}
+
+// 持仓 API
+export async function getPositions(): Promise<Position[]> {
+  const res = await fetchJSON<ApiResponse<Position[]>>(`${API_BASE}/positions`);
+  return res.data;
+}
+
+// 行情 API
+export async function getQuote(symbol: string): Promise<Quote> {
+  const res = await fetchJSON<ApiResponse<Quote>>(`${API_BASE}/quote/${symbol}`);
+  return res.data;
+}
+
+// 下单 API
+export async function submitOrder(order: OrderRequest): Promise<OrderResult> {
+  const res = await fetchJSON<ApiResponse<OrderResult>>(`${API_BASE}/order`, {
+    method: 'POST',
+    body: JSON.stringify(order),
+  });
+  return res.data;
+}
+
+// 撤单 API
+export async function cancelOrder(orderId: string): Promise<boolean> {
+  const res = await fetchJSON<ApiResponse<{ success: boolean }>>(`${API_BASE}/order/${orderId}`, {
+    method: 'DELETE',
+  });
+  return res.data.success;
+}
+
+// 订单列表 API
+export async function getOrders(): Promise<any[]> {
+  const res = await fetchJSON<ApiResponse<any[]>>(`${API_BASE}/orders`);
+  return res.data;
+}
