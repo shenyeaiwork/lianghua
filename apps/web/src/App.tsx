@@ -12,11 +12,18 @@ import { Positions } from './pages/Positions/Positions';
 import { Strategy } from './pages/Strategy/Strategy';
 import { AgentWorkbench } from './pages/AgentWorkbench/AgentWorkbench';
 import Signals from './pages/Signals/Signals';
+import { Login } from './pages/Admin/Login';
+import { Secrets } from './pages/Admin/Secrets';
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* 管理员路由 - 不使用 Layout */}
+        <Route path="/admin/login" element={<Login />} />
+        <Route path="/admin/secrets" element={<Secrets />} />
+        
+        {/* 主应用路由 */}
         <Route path="/" element={<Layout />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />

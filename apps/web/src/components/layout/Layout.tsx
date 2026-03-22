@@ -13,6 +13,7 @@ const navItems = [
   { path: '/signals', label: '⚡ 信号', icon: '⚡' },
   { path: '/strategy', label: '📋 策略管理', icon: '📋' },
   { path: '/agent', label: '🤖 Agent工作台', icon: '🤖' },
+  { path: '/admin/secrets', label: '🔐 密钥管理', icon: '🔐' },
 ];
 
 export function Layout() {
