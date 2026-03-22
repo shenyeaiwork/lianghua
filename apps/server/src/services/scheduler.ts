@@ -4,7 +4,7 @@
  */
 
 import cron from 'node-cron';
-import { processPendingSignals, getAutoStatus } from './autoExecutor.js';
+import { processPendingSignals, getAutoStatus, scheduledPriceUpdate } from './autoExecutor.js';
 import { generateSignals } from './signalGenerator.js';
 import { generateDailyReport } from './reportGenerator.js';
 import { PrismaClient } from '@prisma/client';
@@ -122,6 +122,15 @@ export function initScheduler(): void {
       } catch (error) {
         console.error('❌ 持仓快照生成失败:', error);
       }
+    },
+  });
+
+  // 6. 持仓价格更新 - 每15分钟
+  registerTask({
+    name: 'position-price-update',
+    cron: '*/15 * * * *', // 每15分钟
+    handler: async () => {
+      await scheduledPriceUpdate();
     },
   });
 

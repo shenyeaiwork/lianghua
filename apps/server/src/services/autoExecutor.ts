@@ -1,11 +1,11 @@
 /**
  * @file autoExecutor.ts
- * @description 自动化执行服务
+ * @description 自动化执行服务 - 模拟交易版
  */
 
-import { PrismaClient, Signal } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { checkRisk } from './riskChecker.js';
-import { getLongBridgeClient } from './longbridge.js';
+import { processSignal, updatePositionsPrice } from './simulatedExecutor.js';
 
 const prisma = new PrismaClient();
 
@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG: AutoExecuteConfig = {
 };
 
 /**
- * 处理待执行信号
+ * 处理待执行信号 - 使用模拟交易
  */
 export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_CONFIG): Promise<{
   processed: number;
@@ -63,7 +63,6 @@ export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_
     where: {
       status: 'executed',
       executedAt: { gte: today },
-      metadata: { path: ['auto'], equals: true },
     },
   });
 
@@ -106,22 +105,21 @@ export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_
       continue;
     }
 
-    // 获取账户
-    const account = await prisma.account.findFirst();
+    // 风控检查 (使用模拟账户)
+    const account = await prisma.account.findFirst({ where: { accountType: 'sim' } });
     if (!account) {
       result.failed++;
-      result.errors.push(`信号 ${signal.id}: 账户不存在`);
+      result.errors.push(`信号 ${signal.id}: 模拟账户不存在`);
       continue;
     }
 
-    // 风控检查
     try {
       const riskCheck = await checkRisk({
         accountId: account.id,
         symbol: signal.symbol,
         direction: signal.direction as 'buy' | 'sell',
         price: Number(signal.price),
-        quantity: 100, // 默认数量
+        quantity: signal.metadata?.positionSize || 100,
       });
 
       if (!riskCheck.passed) {
@@ -129,21 +127,14 @@ export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_
         continue;
       }
 
-      // 执行下单（模拟）
-      // TODO: 实际调用 LongPort API
-      const client = getLongBridgeClient();
-      
-      // 模拟下单成功
-      await prisma.signal.update({
-        where: { id: signal.id },
-        data: {
-          status: 'executed',
-          executedAt: new Date(),
-        },
-      });
-
-      result.executed++;
-      console.log(`✅ 自动执行信号: ${signal.symbol} ${signal.direction} @ ${signal.price}`);
+      // 使用模拟交易执行
+      const execResult = await processSignal(signal.id);
+      if (execResult.success) {
+        result.executed++;
+      } else {
+        result.failed++;
+        result.errors.push(`信号 ${signal.id}: ${execResult.error}`);
+      }
     } catch (error: any) {
       result.failed++;
       result.errors.push(`信号 ${signal.id}: ${error.message}`);
@@ -187,4 +178,15 @@ export async function getAutoStatus(): Promise<{
     pendingCount,
     lastRun: lastExecution?.executedAt?.toISOString() || null,
   };
+}
+
+// 定时更新持仓价格
+export async function scheduledPriceUpdate() {
+  console.log('📊 [定时任务] 更新持仓价格...');
+  try {
+    await updatePositionsPrice();
+    console.log('✅ 持仓价格更新完成');
+  } catch (e: any) {
+    console.error('持仓价格更新失败:', e.message);
+  }
 }
