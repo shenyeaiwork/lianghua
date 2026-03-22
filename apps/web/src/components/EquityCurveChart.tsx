@@ -72,13 +72,13 @@ export function EquityCurveChart() {
           type: 'value',
           name: '总资产',
           position: 'left',
-          formatter: (value: number) => `¥${(value / 1000).toFixed(0)}k`
+          axisLabel: { formatter: (value: number) => `¥${(value / 1000).toFixed(0)}k` }
         },
         {
           type: 'value',
           name: '收益%',
           position: 'right',
-          formatter: (value: number) => `${value.toFixed(1)}%`
+          axisLabel: { formatter: (value: number) => `${value.toFixed(1)}%` }
         }
       ],
       series: [

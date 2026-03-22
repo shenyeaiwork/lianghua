@@ -4,6 +4,7 @@
  * @date 2026-03-21
  * @description 页面布局组件：侧边导航 + 内容区
  */
+import { NavLink, Outlet } from 'react-router-dom';
 
 const navItems = [
   { path: '/dashboard', label: '📊 总览', icon: '📊' },

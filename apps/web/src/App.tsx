@@ -4,6 +4,7 @@
  * @date 2026-03-21
  * @description 路由配置与页面组织
  */
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './components/layout/Layout';
 import { Dashboard } from './pages/Dashboard/Dashboard';
 import { Account } from './pages/Account/Account';
