@@ -81,6 +81,61 @@ router.post('/login', async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/v1/admin/system-password/status
+ * 检查系统密码是否已设置
+ */
+router.get('/system-password/status', async (req: Request, res: Response) => {
+  try {
+    const config = await prisma.config.findUnique({
+      where: { key: 'system_password' },
+    });
+    res.json({ code: 0, data: { hasPassword: !!config } });
+  } catch (error: any) {
+    res.status(500).json({ code: 1, message: error.message });
+  }
+});
+
+/**
+ * POST /api/v1/admin/system-password
+ * 设置或验证系统密码
+ */
+router.post('/system-password', async (req: Request, res: Response) => {
+  try {
+    const { password, verifyOnly } = req.body;
+    
+    const config = await prisma.config.findUnique({
+      where: { key: 'system_password' },
+    });
+    
+    if (!config || verifyOnly) {
+      // 设置密码
+      if (!password || password.length < 6) {
+        return res.status(400).json({ code: 1, message: '密码至少6位' });
+      }
+      
+      const passwordHash = await bcrypt.hash(password, 10);
+      await prisma.config.upsert({
+        where: { key: 'system_password' },
+        create: { key: 'system_password', value: { hash: passwordHash } },
+        update: { value: { hash: passwordHash } },
+      });
+      
+      return res.json({ code: 0, message: '系统密码已设置' });
+    } else {
+      // 验证密码
+      const hash = (config.value as any).hash;
+      const valid = await bcrypt.compare(password, hash);
+      if (!valid) {
+        return res.status(401).json({ code: 1, message: '密码错误' });
+      }
+      return res.json({ code: 0, message: '验证成功' });
+    }
+  } catch (error: any) {
+    res.status(500).json({ code: 1, message: error.message });
+  }
+});
+
+/**
  * POST /api/v1/admin/change-password
  * 修改密码
  */

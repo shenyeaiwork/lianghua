@@ -14,6 +14,7 @@ import { AgentWorkbench } from './pages/AgentWorkbench/AgentWorkbench';
 import Signals from './pages/Signals/Signals';
 import { Login } from './pages/Admin/Login';
 import { Secrets } from './pages/Admin/Secrets';
+import { SystemGate } from './pages/SystemGate';
 
 function App() {
   return (
@@ -23,8 +24,12 @@ function App() {
         <Route path="/admin/login" element={<Login />} />
         <Route path="/admin/secrets" element={<Secrets />} />
         
-        {/* 主应用路由 */}
-        <Route path="/" element={<Layout />}>
+        {/* 主应用路由 - 需要系统密码 */}
+        <Route path="/" element={
+          <SystemGate>
+            <Layout />
+          </SystemGate>
+        }>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="account" element={<Account />} />
