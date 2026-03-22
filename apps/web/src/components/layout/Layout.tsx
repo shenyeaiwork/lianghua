@@ -9,7 +9,8 @@ const navItems = [
   { path: '/dashboard', label: '📊 总览', icon: '📊' },
   { path: '/account', label: '💳 账户', icon: '💳' },
   { path: '/positions', label: '📈 持仓交易', icon: '📈' },
-  { path: '/strategy', label: '⚡ 策略执行', icon: '⚡' },
+  { path: '/signals', label: '⚡ 信号', icon: '⚡' },
+  { path: '/strategy', label: '📋 策略管理', icon: '📋' },
   { path: '/agent', label: '🤖 Agent工作台', icon: '🤖' },
 ];
 

@@ -12,6 +12,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    host: '0.0.0.0',
+    allowedHosts: ['lianghua.aiwork.wiki', 'localhost', '127.0.0.1'],
     proxy: {
       '/api': {
         target: 'http://localhost:3002',

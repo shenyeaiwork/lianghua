@@ -148,3 +148,40 @@ export async function getEquityCurveLatest(): Promise<EquitySnapshot | null> {
   const res = await fetchJSON<ApiResponse<EquitySnapshot | null>>(`${API_BASE}/equity-curve/latest`);
   return res.data;
 }
+
+// 信号统计
+export interface SignalStats {
+  total: number;
+  pending: number;
+  executed: number;
+  cancelled: number;
+  todayBuy: number;
+  todaySell: number;
+  byStrategy: {
+    grid: number;
+    momentum: number;
+    rsi: number;
+  };
+}
+
+export async function getSignalStats(): Promise<SignalStats> {
+  const res = await fetchJSON<ApiResponse<SignalStats>>(`${API_BASE}/signals/stats/summary`);
+  return res.data;
+}
+
+// 风控状态
+export interface RiskStatus {
+  totalPosition: number;
+  dailyTrades: number;
+  rules: {
+    maxSinglePosition: number;
+    maxTotalPosition: number;
+    maxDailyTrades: number;
+    singleStopLoss: number;
+  };
+}
+
+export async function getRiskStatus(): Promise<RiskStatus> {
+  const res = await fetchJSON<ApiResponse<RiskStatus>>(`${API_BASE}/risk/status`);
+  return res.data;
+}

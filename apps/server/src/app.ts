@@ -12,6 +12,9 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import tradingRouter from './modules/trading.js';
 import equityCurveRouter from './modules/equityCurve.js';
+import signalsRouter from './modules/signals.js';
+import riskRouter from './modules/risk.js';
+import automationRouter from './modules/automation.js';
 
 export function createApp(): Express {
   const app = express();
@@ -44,6 +47,9 @@ export function createApp(): Express {
   // API routes
   app.use('/api/v1', tradingRouter);
   app.use('/api/v1', equityCurveRouter);
+  app.use('/api/v1/signals', signalsRouter);
+  app.use('/api/v1/risk', riskRouter);
+  app.use('/api/v1/auto', automationRouter);
 
   // Error handling
   app.use(notFoundHandler);

@@ -8,6 +8,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 import { getRedisClient, closeRedis } from './config/redis.js';
+import { initScheduler } from './services/scheduler.js';
 
 async function main() {
   const app = createApp();
@@ -27,6 +28,13 @@ async function main() {
     console.log('✅ Redis connected');
   } catch (error) {
     console.error('⚠️ Redis connection failed:', error);
+  }
+
+  // Initialize scheduler
+  try {
+    initScheduler();
+  } catch (error) {
+    console.error('⚠️ Scheduler init failed:', error);
   }
 
   // Start server
