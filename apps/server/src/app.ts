@@ -15,6 +15,7 @@ import equityCurveRouter from './modules/equityCurve.js';
 import signalsRouter from './modules/signals.js';
 import riskRouter from './modules/risk.js';
 import automationRouter from './modules/automation.js';
+import strategyPerformanceRouter from './modules/strategyPerformance.js';
 
 export function createApp(): Express {
   const app = express();
@@ -50,6 +51,7 @@ export function createApp(): Express {
   app.use('/api/v1/signals', signalsRouter);
   app.use('/api/v1/risk', riskRouter);
   app.use('/api/v1/auto', automationRouter);
+  app.use('/api/v1/strategies', strategyPerformanceRouter);
 
   // Error handling
   app.use(notFoundHandler);
