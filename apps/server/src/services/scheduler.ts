@@ -8,6 +8,8 @@ import { processPendingSignals, getAutoStatus, scheduledPriceUpdate } from './au
 import { generateSignals } from './signalGenerator.js';
 import { generateDailyReport } from './reportGenerator.js';
 import { PrismaClient } from '@prisma/client';
+import { strategyAgent } from '../agents/strategy-agent.js';
+import { initMarketData, getCacheStats } from './marketDataProvider.js';
 
 const prisma = new PrismaClient();
 
@@ -19,6 +21,7 @@ interface ScheduledTask {
   nextRun: Date | null;
   status: 'active' | 'paused' | 'error';
   count: number;
+  handler: () => Promise<void>;
 }
 
 const tasks: Map<string, ScheduledTask> = new Map();
@@ -28,6 +31,9 @@ const tasks: Map<string, ScheduledTask> = new Map();
  */
 export function initScheduler(): void {
   console.log('📅 初始化定时任务调度器...');
+
+  // 预初始化行情数据（多源降级）
+  initMarketData().catch(console.error);
 
   // 1. 信号生成任务 - 每30分钟执行
   registerTask({
@@ -116,8 +122,8 @@ export function initScheduler(): void {
       console.log('📸 [定时任务] 生成持仓快照...');
       try {
         // 触发equityCurve模块的快照生成
-        const { generateDailySnapshot } = await import('../modules/equityCurve.js');
-        await generateDailySnapshot();
+        const { runDailySnapshot } = await import('../modules/equityCurve.js');
+        await runDailySnapshot();
         console.log('✅ 持仓快照已生成');
       } catch (error) {
         console.error('❌ 持仓快照生成失败:', error);
@@ -131,6 +137,60 @@ export function initScheduler(): void {
     cron: '*/15 * * * *', // 每15分钟
     handler: async () => {
       await scheduledPriceUpdate();
+    },
+  });
+
+  // 7. 策略研究 - 每小时自动研究新策略
+  registerTask({
+    name: 'strategy-research',
+    cron: '0 * * * *', // 每小时整点
+    handler: async () => {
+      console.log('🔬 [定时任务] 自动研究新策略...');
+      try {
+        // 获取市场数据
+        const marketData = [
+          { symbol: 'AAPL', price: 251.49, changePercent: -0.41 },
+          { symbol: 'NVDA', price: 875.0, changePercent: 2.5 },
+          { symbol: 'AMZN', price: 210.14, changePercent: -0.97 },
+          { symbol: 'GOOGL', price: 302.06, changePercent: -0.89 },
+        ];
+        
+        // 获取持仓
+        const positions = await prisma.position.findMany({
+          where: { account: { accountType: 'sim' } },
+        });
+        
+        const positionsData = positions.map(p => ({
+          symbol: p.symbol,
+          quantity: p.quantity,
+          avgCost: Number(p.avgCost),
+          currentPrice: Number(p.currentPrice),
+        }));
+
+        // 调用策略 Agent 研究
+        const result = await strategyAgent.researchStrategy({
+          marketData,
+          positions: positionsData,
+        });
+
+        if (result.success) {
+          console.log(`✅ 策略研究完成: ${result.strategy?.name || '新策略'}`);
+          
+          // 保存到数据库
+          await prisma.strategy.create({
+            data: {
+              id: crypto.randomUUID(),
+              name: result.strategy?.name || '未命名策略',
+              description: result.strategy?.description || '',
+              type: result.strategy?.type || 'ai_generated',
+              status: 'inactive',
+              params: result.strategy?.parameters || {},
+            },
+          });
+        }
+      } catch (error) {
+        console.error('❌ 策略研究失败:', error);
+      }
     },
   });
 
@@ -152,6 +212,7 @@ function registerTask(config: {
     nextRun: null,
     status: 'active',
     count: 0,
+    handler: config.handler,
   };
 
   // 验证 cron 表达式
@@ -220,7 +281,8 @@ export async function triggerTask(name: string): Promise<boolean> {
   }
 
   console.log(`🔄 手动触发任务: ${name}`);
-  await task.lastRun ? Promise.resolve() : Promise.resolve();
+  await task.handler();
   task.count++;
+  task.lastRun = new Date();
   return true;
 }

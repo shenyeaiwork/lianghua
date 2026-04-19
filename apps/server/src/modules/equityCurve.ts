@@ -2,7 +2,7 @@
  * 收益曲线 API
  */
 import { Router, Request, Response } from 'express';
-import { getLongBridgeClient } from '../services/longbridge.js';
+import { getAccount, getPositions } from '../services/longbridge-py.js';
 import { prisma } from '../config/database.js';
 
 const router = Router();
@@ -11,9 +11,8 @@ const router = Router();
  * 生成每日快照
  */
 async function generateDailySnapshot(accountId: string) {
-  const client = getLongBridgeClient();
-  const account = await client.getAccount();
-  const positions = await client.getPositions();
+  const account = await getAccount();
+  const positions = await getPositions();
   
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -27,11 +26,11 @@ async function generateDailySnapshot(accountId: string) {
     orderBy: { date: 'desc' }
   });
   
-  const lastTotalAsset = lastSnapshot?.totalAsset || account!.balance + account!.marketValue;
-  const dayReturn = (account!.balance + account!.marketValue) - Number(lastTotalAsset);
-  const dayReturnPct = lastTotalAsset > 0 ? (dayReturn / Number(lastTotalAsset)) * 100 : 0;
+  const lastTotalAsset = lastSnapshot?.totalAsset || account.balance + account.marketValue;
+  const dayReturn = (account.balance + account.marketValue) - Number(lastTotalAsset);
+  const dayReturnPct = Number(lastTotalAsset) > 0 ? (dayReturn / Number(lastTotalAsset)) * 100 : 0;
   
-  const totalReturn = account!.balance + account!.marketValue - 100000; // 假设初始资金 100000
+  const totalReturn = account.balance + account.marketValue - 100000; // 假设初始资金 100000
   const totalReturnPct = (totalReturn / 100000) * 100;
   
   await prisma.portfolioSnapshot.upsert({
@@ -44,9 +43,9 @@ async function generateDailySnapshot(accountId: string) {
     create: {
       accountId,
       date: today,
-      totalAsset: account!.balance + account!.marketValue,
-      marketValue: account!.marketValue,
-      balance: account!.balance,
+      totalAsset: account.balance + account.marketValue,
+      marketValue: account.marketValue,
+      balance: account.balance,
       dayReturn,
       dayReturnPct,
       totalReturn,
@@ -54,9 +53,9 @@ async function generateDailySnapshot(accountId: string) {
       positions: positions as any
     },
     update: {
-      totalAsset: account!.balance + account!.marketValue,
-      marketValue: account!.marketValue,
-      balance: account!.balance,
+      totalAsset: account.balance + account.marketValue,
+      marketValue: account.marketValue,
+      balance: account.balance,
       dayReturn,
       dayReturnPct,
       totalReturn,
@@ -185,6 +184,11 @@ function calculateSharpeRatio(snapshots: any[]): number {
   const stdDev = Math.sqrt(variance);
   
   return stdDev > 0 ? (avgReturn * 252) / (stdDev * Math.sqrt(252)) : 0;
+}
+
+// 导出给 scheduler 调用的包裹函数
+export async function runDailySnapshot() {
+  await generateDailySnapshot('default');
 }
 
 export default router;

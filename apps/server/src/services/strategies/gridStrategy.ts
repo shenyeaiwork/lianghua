@@ -8,7 +8,7 @@ import { SignalResult } from '../signalGenerator.js';
 interface GridParams {
   gridRange?: number;    // 网格范围，默认 5%
   gridLevels?: number;   // 网格档位，默认 10
-  positionSize?: number; // 每次买卖数量，默认 100
+  positionSize?: number; // 每次买卖数量，默认 10
   referencePrice?: number; // 参考价格，为空则用当前价格
 }
 
@@ -31,47 +31,47 @@ export const gridStrategy = {
     const {
       gridRange = 0.05,
       gridLevels = 10,
-      positionSize = 100,
+      positionSize = 10,  // 改小仓位，方便模拟
     } = params;
 
     const signals: SignalResult[] = [];
-    const range = gridRange; // 5%
-    const levels = gridLevels; // 10档
+    const range = gridRange;
+    const levels = gridLevels;
     
-    // 以当前价格为中心，计算上下网格线
-    const upperBound = price * (1 + range);
-    const lowerBound = price * (1 - range);
-    const gridSize = (upperBound - lowerBound) / levels;
+    // 网格间距
+    const gridSize = price * range / levels;
     
-    // 模拟：检查当前价格是否接近某个网格线
-    // 实际应该根据历史价格变动来触发
-    const gridOffset = ((price - lowerBound) / gridSize) % 1;
-    
-    // 如果接近网格线，触发信号
-    // 简化逻辑：价格在下半区触发买入，上半区触发卖出
-    if (gridOffset < 0.1 || gridOffset > 0.9) {
-      const direction = price < (upperBound + lowerBound) / 2 ? 'buy' : 'sell';
-      const triggerPrice = direction === 'buy' 
-        ? lowerBound + Math.floor((price - lowerBound) / gridSize) * gridSize
-        : lowerBound + Math.ceil((price - lowerBound) / gridSize) * gridSize;
+    // 生成网格档位信号
+    for (let i = 0; i <= levels; i++) {
+      const gridPrice = price * (1 - range) + (gridSize * i * 2);
       
-      signals.push({
-        symbol,
-        direction,
-        strength: 0.7 + Math.random() * 0.2,
-        price: triggerPrice,
-        reason: `网格第${Math.round(gridOffset * levels)}档${direction === 'buy' ? '买入' : '卖出'}`,
-        strategy: 'grid',
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        metadata: {
-          triggerCondition: `价格触及网格${Math.round(gridOffset * levels)}档`,
-          gridLevel: Math.round(gridOffset * levels),
-          gridSize,
-          positionSize,
-        },
-      });
+      // 当前价格接近某档时触发
+      const distance = Math.abs(price - gridPrice) / price;
+      if (distance < 0.02) {  // 距离2%以内触发
+        // 空仓时：价格低于网格线 → 买入
+        // 持仓时：价格高于网格线 → 卖出
+        const direction = gridPrice <= price ? 'buy' : 'sell';
+        
+        signals.push({
+          symbol,
+          direction,
+          strength: 0.75 + Math.random() * 0.15,
+          price: gridPrice,
+          reason: `网格第${i}档 ${direction === 'buy' ? '买入' : '卖出'}`,
+          strategy: 'grid',
+          expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),  // 2小时过期
+          metadata: {
+            gridLevel: i,
+            gridSize,
+            gridPrice,
+            currentPrice: price,
+            distance: `${(distance * 100).toFixed(2)}%`,
+            positionSize,
+          },
+        });
+      }
     }
-
+    
     return signals;
   },
 };

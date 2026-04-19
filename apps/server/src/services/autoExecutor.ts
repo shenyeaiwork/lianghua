@@ -6,6 +6,9 @@
 import { PrismaClient } from '@prisma/client';
 import { checkRisk } from './riskChecker.js';
 import { processSignal, updatePositionsPrice } from './simulatedExecutor.js';
+import { executeRealTrade } from './longbridge-py.js';
+import { getTradingMode } from './tradingMode.js';
+import { canTrade } from './marketHours.js';
 
 const prisma = new PrismaClient();
 
@@ -23,7 +26,7 @@ export interface AutoExecuteConfig {
 
 export const DEFAULT_CONFIG: AutoExecuteConfig = {
   enabled: true,
-  maxAutoExecutePerDay: 5,
+  maxAutoExecutePerDay: 20,
   minStrengthThreshold: 0.7,
   confirmRequired: false,
   strategies: {
@@ -54,6 +57,20 @@ export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_
   if (!config.enabled) {
     result.errors.push('自动执行已禁用');
     return result;
+  }
+
+  // 🌍 检查市场交易时间（仅美股/港股）
+  const sampleSymbol = 'AAPL'; // 从任意信号中取一个symbol来判断市场
+  const pendingForCheck = await prisma.signal.findFirst({
+    where: { status: 'pending', expiresAt: { gt: new Date() } },
+    orderBy: { strength: 'desc' },
+  });
+  if (pendingForCheck) {
+    const tradeCheck = await canTrade(pendingForCheck.symbol);
+    if (!tradeCheck.canTrade) {
+      result.errors.push(`[市场时间] ${tradeCheck.reason}`);
+      return result;
+    }
   }
 
   // 获取今日已自动执行次数
@@ -127,8 +144,23 @@ export async function processPendingSignals(config: AutoExecuteConfig = DEFAULT_
         continue;
       }
 
-      // 使用模拟交易执行
-      const execResult = await processSignal(signal.id);
+      // 根据交易模式执行
+      const mode = await getTradingMode();
+      let execResult: { success: boolean; error?: string };
+
+      if (mode === 'live') {
+        // 实盘交易
+        execResult = await executeRealTrade({
+          accountId: account.id,
+          symbol: signal.symbol,
+          direction: signal.direction as 'buy' | 'sell',
+          quantity: signal.metadata?.positionSize || 10,
+          price: Number(signal.price),
+        });
+      } else {
+        // 模拟交易
+        execResult = await processSignal(signal.id);
+      }
       if (execResult.success) {
         result.executed++;
       } else {

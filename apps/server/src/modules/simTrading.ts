@@ -201,4 +201,135 @@ router.post('/update-prices', async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * POST /api/v1/sim/trade
+ * 直接下单交易（测试用）
+ */
+router.post('/trade', async (req: Request, res: Response) => {
+  try {
+    const { symbol, direction, quantity, price } = req.body;
+    
+    if (!symbol || !direction || !quantity || !price) {
+      return res.status(400).json({ 
+        code: 1, 
+        message: '缺少参数: symbol, direction, quantity, price' 
+      });
+    }
+    
+    // 获取模拟账户
+    const account = await prisma.account.findFirst({
+      where: { accountType: 'sim' },
+    });
+    
+    if (!account) {
+      return res.status(400).json({ code: 1, message: '模拟账户不存在' });
+    }
+    
+    const totalCost = quantity * price;
+    
+    // 买入需要扣钱，卖出加钱
+    if (direction === 'buy') {
+      if (Number(account.available) < totalCost) {
+        return res.status(400).json({ 
+          code: 1, 
+          message: `余额不足: 需要 ${totalCost.toFixed(2)}, 可用 ${account.available}` 
+        });
+      }
+      
+      // 更新账户
+      await prisma.account.update({
+        where: { id: account.id },
+        data: {
+          available: { decrement: totalCost },
+        }
+      });
+      
+      // 添加/更新持仓
+      const existingPos = await prisma.position.findFirst({
+        where: { accountId: account.id, symbol }
+      });
+      
+      if (existingPos) {
+        const newQty = existingPos.quantity + quantity;
+        const newAvgCost = (Number(existingPos.avgCost) * existingPos.quantity + totalCost) / newQty;
+        await prisma.position.update({
+          where: { id: existingPos.id },
+          data: {
+            quantity: newQty,
+            avgCost: newAvgCost,
+          }
+        });
+      } else {
+        await prisma.position.create({
+          data: {
+            accountId: account.id,
+            symbol,
+            quantity,
+            avgCost: price,
+            currentPrice: price,
+            marketValue: totalCost,
+            floatPnl: 0,
+            realizedPnl: 0,
+            positionPnl: 0,
+            ratio: totalCost / Number(account.totalAsset),
+          }
+        });
+      }
+      
+    } else {
+      // 卖出
+      const position = await prisma.position.findFirst({
+        where: { accountId: account.id, symbol }
+      });
+      
+      if (!position || position.quantity < quantity) {
+        return res.status(400).json({ 
+          code: 1, 
+          message: `持仓不足: 需要 ${quantity}, 持有 ${position?.quantity || 0}` 
+        });
+      }
+      
+      // 更新账户
+      await prisma.account.update({
+        where: { id: account.id },
+        data: {
+          available: { increment: totalCost },
+        }
+      });
+      
+      // 更新持仓
+      const newQty = position.quantity - quantity;
+      if (newQty === 0) {
+        await prisma.position.delete({ where: { id: position.id } });
+      } else {
+        await prisma.position.update({
+          where: { id: position.id },
+          data: { quantity: newQty }
+        });
+      }
+    }
+    
+    // 记录资金流水
+    await prisma.accountFlow.create({
+      data: {
+        accountId: account.id,
+        type: direction === 'buy' ? 'buy' : 'sell',
+        amount: direction === 'buy' ? -totalCost : totalCost,
+        balance: Number(account.available) + (direction === 'buy' ? -totalCost : totalCost),
+        occurredAt: new Date(),
+        remark: `${direction === 'buy' ? '买入' : '卖出'} ${symbol} ${quantity}股 @ $${price}`,
+      }
+    });
+    
+    res.json({ 
+      code: 0, 
+      message: `${direction === 'buy' ? '买入' : '卖出'}成功`,
+      data: { symbol, direction, quantity, price, totalAmount: totalCost }
+    });
+    
+  } catch (error: any) {
+    res.status(500).json({ code: 1, message: error.message });
+  }
+});
+
 export default router;

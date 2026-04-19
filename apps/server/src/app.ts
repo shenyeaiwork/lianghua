@@ -19,6 +19,9 @@ import strategyPerformanceRouter from './modules/strategyPerformance.js';
 import simTradingRouter from './modules/simTrading.js';
 import adminRouter from './modules/admin.js';
 import secretsRouter from './modules/secrets.js';
+import agentRouter from './modules/agent.js';
+import strategyResearchRouter from './modules/strategyResearch.js';
+import realtimeTradingRouter from './modules/realtimeTrading.js';
 
 export function createApp(): Express {
   const app = express();
@@ -58,6 +61,9 @@ export function createApp(): Express {
   app.use('/api/v1/sim', simTradingRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/secrets', secretsRouter);
+  app.use('/api/v1/agent', agentRouter);
+  app.use('/api/v1/strategy-research', strategyResearchRouter);
+  app.use('/api/v1/realtime', realtimeTradingRouter);
 
   // Error handling
   app.use(notFoundHandler);

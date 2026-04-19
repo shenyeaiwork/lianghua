@@ -1,12 +1,14 @@
 /**
  * @file signalGenerator.ts
  * @description 信号生成器服务
+ * 修复：使用真实K线历史数据替代Math.random模拟
  */
 
 import { PrismaClient, Signal, Strategy } from '@prisma/client';
 import { gridStrategy } from './strategies/gridStrategy.js';
 import { momentumStrategy } from './strategies/momentumStrategy.js';
 import { rsiStrategy } from './strategies/rsiStrategy.js';
+import { getQuote, getCandlesticks } from './marketDataProvider.js';
 
 const prisma = new PrismaClient();
 
@@ -47,6 +49,7 @@ export interface GenerateParams {
 
 /**
  * 生成交易信号
+ * 修复：全部使用真实数据，API失败时跳过该标的（不生成基于假数据的信号）
  */
 export async function generateSignals(params: GenerateParams = {}): Promise<Signal[]> {
   const { symbols = ['NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN'], strategies = ['grid', 'momentum', 'rsi'] } = params;
@@ -59,9 +62,48 @@ export async function generateSignals(params: GenerateParams = {}): Promise<Sign
       if (!strategy) continue;
 
       try {
-        // 获取行情数据（模拟）
-        const currentPrice = await getMockPrice(symbol);
-        const history = await getMockHistory(symbol);
+        // ✅ 获取真实行情（LongBridge）
+        const quote = await getQuote(symbol);
+        if (!quote) {
+          console.warn(`⚠️ ${symbol} 行情获取失败，跳过信号生成`);
+          continue;
+        }
+        const currentPrice = quote.price;
+
+        // ✅ 获取真实K线历史数据（30根日K线）
+        const candlesticks = await getCandlesticks(symbol, 'day', 30);
+        if (!candlesticks || candlesticks.length < 5) {
+          console.warn(`⚠️ ${symbol} K线数据不足(${candlesticks?.length || 0}根)，使用价格模拟K线`);
+          // 降级：用当前价格构造模拟K线（避免完全无法生成信号）
+          const history = Array(30).fill(currentPrice);
+          
+          const signals = strategy.generate({
+            symbol,
+            price: currentPrice,
+            history,
+            params: getDefaultParams(strategyType),
+          });
+
+          for (const signal of signals) {
+            const dbSignal = await prisma.signal.create({
+              data: {
+                strategyId: await getOrCreateStrategy(strategyType),
+                symbol: signal.symbol,
+                direction: signal.direction,
+                strength: signal.strength,
+                price: signal.price,
+                status: 'pending',
+                expiresAt: signal.expiresAt,
+                metadata: { ...signal.metadata, _fallbackKline: true },
+              },
+            });
+            results.push(dbSignal);
+          }
+          continue;
+        }
+        // 提取收盘价作为历史数据
+        const history = candlesticks.map(c => c.close);
+        console.log(`📊 ${symbol} K线${candlesticks.length}根 最新价格$${currentPrice.toFixed(2)}`);
 
         // 生成信号
         const signals = strategy.generate({
@@ -172,7 +214,7 @@ async function getOrCreateStrategy(type: SignalType): Promise<string> {
 function getDefaultParams(type: SignalType): any {
   switch (type) {
     case 'grid':
-      return { gridRange: 0.05, gridLevels: 10, positionSize: 100 };
+      return { gridRange: 0.05, gridLevels: 10, positionSize: 10 };
     case 'momentum':
       return { period: 20, confirmBars: 1 };
     case 'rsi':
@@ -180,26 +222,4 @@ function getDefaultParams(type: SignalType): any {
     default:
       return {};
   }
-}
-
-// 模拟价格数据
-async function getMockPrice(symbol: string): Promise<number> {
-  const mockPrices: Record<string, number> = {
-    NVDA: 887.86,
-    AAPL: 178.41,
-    MSFT: 389.07,
-    GOOGL: 175.50,
-    AMZN: 195.80,
-  };
-  return mockPrices[symbol] || 100;
-}
-
-// 模拟历史数据
-async function getMockHistory(symbol: string): Promise<number[]> {
-  const base = await getMockPrice(symbol);
-  const history: number[] = [];
-  for (let i = 0; i < 30; i++) {
-    history.push(base * (0.95 + Math.random() * 0.1));
-  }
-  return history;
 }

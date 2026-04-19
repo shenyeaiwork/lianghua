@@ -1,29 +1,40 @@
 /**
  * @file simulatedExecutor.ts
- * @description 模拟交易执行器 - 使用 Yahoo Finance 真实行情
+ * @description 模拟交易执行器 - 使用 LongBridge 真实行情
  */
 import { PrismaClient } from '@prisma/client';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
 
 const prisma = new PrismaClient();
 
-// Yahoo Finance API 获取实时价格
+// LongBridge Python SDK 脚本路径
+const LB_SCRIPT = '/root/lianghua/apps/server/scripts/lb_simple.py';
+
+// 转换股票代码为 LongBridge 格式
+function toLBSymbol(symbol: string): string {
+  if (symbol.includes('.')) return symbol;
+  return `${symbol}.US`;
+}
+
+// 调用 LongBridge 获取实时价格
 async function getRealPrice(symbol: string): Promise<number> {
   try {
-    // Yahoo Finance v8 API
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`;
-    const resp = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0',
-      },
-    });
-    const data = await resp.json() as any;
-    const price = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
-    if (price) {
+    const lbSymbol = toLBSymbol(symbol);
+    const { stdout } = await execFileAsync('python3', [LB_SCRIPT, 'quote', lbSymbol], { timeout: 10000 });
+    const data = JSON.parse(stdout.trim());
+
+    if (data.success && data.data?.last_done) {
+      const price = data.data.last_done;
       console.log(`📈 ${symbol} 实时价格: $${price}`);
       return price;
+    } else {
+      console.error(`获取 ${symbol} 价格失败: ${data.error || '未知错误'}`);
     }
-  } catch (e) {
-    console.error(`获取 ${symbol} 价格失败:`, e);
+  } catch (e: any) {
+    console.error(`获取 ${symbol} 价格失败: ${e.message}`);
   }
   return 0;
 }
@@ -158,7 +169,7 @@ async function executeBuy(accountId: string, signal: any) {
 // 执行卖出
 async function executeSell(accountId: string, signal: any) {
   const symbol = signal.symbol;
-  const quantity = signal.metadata?.positionSize || 100;
+  const quantity = signal.metadata?.positionSize || 10;
   const signalPrice = Number(signal.price);
 
   const currentPrice = await getRealPrice(symbol) || signalPrice;

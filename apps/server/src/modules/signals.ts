@@ -4,7 +4,8 @@
  */
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
-import { generateSignals, getSignals, executeSignal, cancelSignal, SignalType } from '../services/signalGenerator.js';
+import { generateSignals, getSignals, cancelSignal, SignalType } from '../services/signalGenerator.js';
+import { processSignal } from '../services/simulatedExecutor.js';
 
 const prisma = new PrismaClient();
 
@@ -109,8 +110,16 @@ router.post('/generate', async (req: Request, res: Response) => {
 router.post('/:id/execute', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const signal = await executeSignal(id);
+    const result = await processSignal(id);
 
+    if (!result.success) {
+      return res.status(400).json({
+        code: 1,
+        message: result.error || '执行失败',
+      });
+    }
+
+    const signal = await prisma.signal.findUnique({ where: { id } });
     res.json({
       code: 0,
       data: signal,

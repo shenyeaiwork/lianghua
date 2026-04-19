@@ -87,5 +87,5 @@ export async function initLongBridge(): Promise<void> {
   }
 }
 
-export { LongBridgeClient };
-export type { AccountInfo, PositionInfo, Quote, OrderRequest, OrderResult } from '@lianghua/longbridge-sdk';
+// Re-export types from longbridge-py
+export type { AccountInfo, PositionInfo, Quote } from './longbridge-py.js';
