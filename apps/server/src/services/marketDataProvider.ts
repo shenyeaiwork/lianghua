@@ -19,11 +19,12 @@ const CACHE_DURATION_MS = 30 * 1000; // 30秒缓存
 let cachedSecrets: { appKey: string; appSecret: string; token: string } | null = null;
 let cacheTime = 0;
 
-async function getSecret(key: string, password: string): Promise<string | null> {
+async function getSecret(key: string): Promise<string | null> {
   try {
     const secret = await prisma.secret.findUnique({ where: { key } });
     if (!secret?.value) return null;
-    return decrypt(secret.value, password);
+    // 每个 secret 用自己的 key 名作为解密密码
+    return decrypt(secret.value, key);
   } catch { return null; }
 }
 
@@ -32,9 +33,9 @@ async function loadSecrets(): Promise<typeof cachedSecrets> {
   if (cachedSecrets && now - cacheTime < 60 * 1000) return cachedSecrets;
   try {
     const [appKey, appSecret, token] = await Promise.all([
-      getSecret('LONGBRIDGE_APP_KEY', 'LONGBRIDGE_APP_KEY'),
-      getSecret('LONGBRIDGE_APP_SECRET', 'LONGBRIDGE_APP_SECRET'),
-      getSecret('LONGBRIDGE_TOKEN', 'LONGBRIDGE_TOKEN'),
+      getSecret('LONGBRIDGE_APP_KEY'),
+      getSecret('LONGBRIDGE_APP_SECRET'),
+      getSecret('LONGBRIDGE_TOKEN'),
     ]);
     if (appKey && appSecret && token) {
       cachedSecrets = { appKey, appSecret, token };
@@ -44,14 +45,9 @@ async function loadSecrets(): Promise<typeof cachedSecrets> {
   return cachedSecrets;
 }
 
+// 注意: longbridge CLI 有自己的 token 管理，不需要通过 env 传递
 function getEnv(): Record<string, string> {
-  const env: Record<string, string> = { ...process.env as Record<string, string> };
-  if (cachedSecrets) {
-    env.LONGBRIDGE_APP_KEY = cachedSecrets.appKey;
-    env.LONGBRIDGE_APP_SECRET = cachedSecrets.appSecret;
-    env.LONGBRIDGE_TOKEN = cachedSecrets.token;
-  }
-  return env;
+  return { ...process.env } as Record<string, string>;
 }
 
 // ==================== 底层调用 ====================
@@ -199,9 +195,24 @@ export async function getQuotes(symbols: string[]): Promise<Map<string, Quote>> 
 }
 
 /**
- * 获取K线数据（暂时只用 Yahoo Finance）
+ * 获取K线数据 - 优先 LongBridge CLI，备用 Yahoo Finance
  */
 export async function getCandlesticks(symbol: string, period: string = 'day', count: number = 30): Promise<Candlestick[]> {
+  // 1. 优先: LongBridge CLI
+  try {
+    const data = await callPython(LB_SCRIPT, 'candlesticks', symbol, period, String(count)) as any;
+    if (data?.success && Array.isArray(data.data)) {
+      console.log(`[MarketData] ✅ ${symbol} K线 ${data.data.length}根 (${data.source || 'longbridge'})`);
+      return data.data.map((c: any) => ({
+        timestamp: c.timestamp || 0,
+        open: c.open || 0, high: c.high || 0, low: c.low || 0,
+        close: c.close || 0, volume: c.volume || 0, turnover: c.turnover || 0,
+      }));
+    }
+    console.warn(`[MarketData] ⚠️ ${symbol} LongBridge K线失败，尝试 Yahoo...`);
+  } catch {}
+
+  // 2. 备用: Yahoo Finance
   try {
     const data = await callPython(YAHOO_SCRIPT, 'candlesticks', symbol, period, String(count)) as any;
     if (data?.success && Array.isArray(data.data)) {
